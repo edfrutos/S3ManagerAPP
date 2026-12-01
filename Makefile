@@ -3,7 +3,8 @@
 # Usa el Python de venv310 si existe (aunque no esté activado), para no
 # construir con un python3 del sistema sin PySide6. Se puede forzar con
 # `make build PYTHON=...`.
-PYTHON ?= $(if $(wildcard $(CURDIR)/venv310/bin/python),$(CURDIR)/venv310/bin/python,python3)
+# Ruta relativa: $(wildcard) no admite espacios y la carpeta del proyecto los tiene
+PYTHON ?= $(if $(wildcard venv310/bin/python),venv310/bin/python,python3)
 
 .PHONY: help install build dmg release mas test clean
 
