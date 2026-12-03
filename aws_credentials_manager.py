@@ -8,6 +8,7 @@ import os
 import json
 import configparser
 from pathlib import Path
+from app_name import APP_NAME
 
 import base64
 
@@ -154,7 +155,7 @@ class AWSCredentialsManager:
 
         if cls.is_master_password_enabled() and cls._session_key is None:
             return False, (
-                "S3Manager está bloqueado. Desbloquéalo con la contraseña "
+                f"{APP_NAME} está bloqueado. Desbloquéalo con la contraseña "
                 "maestra (menú Archivo) antes de guardar credenciales."
             )
 
@@ -298,7 +299,7 @@ class AWSCredentialsManager:
         if not access_key or not secret_key:
             if cls.is_master_password_enabled() and cls._session_key is None:
                 return False, (
-                    "S3Manager está bloqueado. Desbloquéalo con la "
+                    f"{APP_NAME} está bloqueado. Desbloquéalo con la "
                     "contraseña maestra (menú Archivo) para activar perfiles."
                 )
             return False, f"El perfil '{profile}' no tiene credenciales guardadas."
@@ -598,7 +599,7 @@ class AWSCredentialsManager:
         mensaje descriptivo para mostrar al usuario)."""
         if cls.is_master_password_enabled() and cls._session_key is None:
             return False, (
-                "S3Manager está bloqueado. Desbloquéalo con la contraseña "
+                f"{APP_NAME} está bloqueado. Desbloquéalo con la contraseña "
                 "maestra (menú Archivo) antes de importar perfiles."
             )
         try:
@@ -610,7 +611,7 @@ class AWSCredentialsManager:
             payload = json.loads(plaintext)
             profiles = payload["profiles"]
         except Exception:
-            return False, "El archivo no tiene el formato esperado de S3Manager."
+            return False, f"El archivo no tiene el formato esperado de {APP_NAME}."
 
         if not profiles:
             return False, "El archivo no contiene ningún perfil."

@@ -11,6 +11,7 @@ import threading
 import tempfile
 from datetime import datetime
 from pathlib import Path
+from app_name import APP_NAME
 
 # En la .app empaquetada, la libssl incluida (de Homebrew) buscaría su
 # configuración en /opt/homebrew/etc/openssl@3/openssl.cnf: fuera del
@@ -903,7 +904,7 @@ class S3ManagerApp(QMainWindow):
         self.status_bar.showMessage("Listo - Use 'Actualizar' para conectar")
         
     def init_ui(self):
-        self.setWindowTitle("S3 Manager - Gestión de Buckets AWS")
+        self.setWindowTitle(f"{APP_NAME} — Gestión de buckets de Amazon S3")
         self.setGeometry(100, 100, 1200, 800)
         
         # Widget central con pestañas
@@ -1173,8 +1174,8 @@ class S3ManagerApp(QMainWindow):
         """Muestra el diálogo de primera ejecución"""
         reply = QMessageBox.question(
             self,
-            "🎉 ¡Bienvenido a S3Manager!",
-            """¡Gracias por usar S3Manager!
+            f"🎉 ¡Bienvenido a {APP_NAME}!",
+            f"""¡Gracias por usar {APP_NAME}!
 
 Para comenzar, necesitas configurar tus credenciales de AWS S3.
 
@@ -1210,13 +1211,13 @@ Nota: Puedes cambiarlas más tarde desde el menú Archivo → Configuración AWS
         while not AWSCredentialsManager.is_unlocked():
             password, ok = QInputDialog.getText(
                 self, "Contraseña Maestra",
-                "S3Manager está protegido con contraseña maestra.\n"
+                f"{APP_NAME} está protegido con contraseña maestra.\n"
                 "Introdúcela para desbloquear las credenciales AWS:",
                 QLineEdit.EchoMode.Password
             )
             if not ok:
                 self.log_tab.add_log(
-                    "S3Manager sigue bloqueado. Desbloquéalo desde "
+                    f"{APP_NAME} sigue bloqueado. Desbloquéalo desde "
                     "Archivo → Contraseña Maestra...", "warning"
                 )
                 self.status_bar.showMessage("🔒 Bloqueado")
@@ -1270,17 +1271,17 @@ Nota: Puedes cambiarlas más tarde desde el menú Archivo → Configuración AWS
             text = (
                 "Vas a añadir una capa extra de cifrado a las claves secretas "
                 "guardadas.\n\nSe te pedirá esta contraseña cada vez que abras "
-                "S3Manager. Si la olvidas, no hay forma de recuperarla: tendrás "
+                f"{APP_NAME}. Si la olvidas, no hay forma de recuperarla: tendrás "
                 "que volver a introducir tus credenciales AWS manualmente.\n\n"
             )
             if not IS_SANDBOXED:
                 text += (
                     "Importante para aws-cli y otras herramientas: mientras "
-                    "esté activa, S3Manager no escribe la clave secreta real "
+                    f"esté activa, {APP_NAME} no escribe la clave secreta real "
                     "en ~/.aws/credentials (deja un marcador). aws-cli, los "
                     "SDK y otras herramientas que lean ese archivo fallarán "
                     "con SignatureDoesNotMatch para los perfiles de "
-                    "S3Manager. Para usarlas, exporta las claves como "
+                    f"{APP_NAME}. Para usarlas, exporta las claves como "
                     "variables de entorno (AWS_ACCESS_KEY_ID / "
                     "AWS_SECRET_ACCESS_KEY) o desactiva la contraseña "
                     "maestra.\n\n"
@@ -1317,7 +1318,7 @@ Nota: Puedes cambiarlas más tarde desde el menú Archivo → Configuración AWS
                 if not IS_SANDBOXED:
                     text += (
                         "\n\nRecuerda: aws-cli ya no podrá usar los perfiles "
-                        "de S3Manager desde ~/.aws/credentials."
+                        f"de {APP_NAME} desde ~/.aws/credentials."
                     )
                 QMessageBox.information(self, "Activada", text)
             else:
@@ -1327,10 +1328,10 @@ Nota: Puedes cambiarlas más tarde desde el menú Archivo → Configuración AWS
         """Muestra información sobre la aplicación"""
         QMessageBox.about(
             self,
-            "Acerca de S3 Manager",
+            f"Acerca de {APP_NAME}",
             f"""
-            <h3>S3 Manager</h3>
-            <p>Aplicación de gestión de buckets AWS S3</p>
+            <h3>{APP_NAME}</h3>
+            <p>Aplicación de gestión de buckets de Amazon S3</p>
             <p><b>Versión:</b> {__version__}</p>
             <p><b>Autor:</b> EDF Developer</p>
             <p><b>Fecha:</b> 2025</p>
@@ -1566,7 +1567,7 @@ class AWSProfilesDialog(QDialog):
 
         file_path, _ = QFileDialog.getSaveFileName(
             self, "Exportar Perfiles AWS", "s3manager_perfiles.s3mcfg",
-            "Configuración S3Manager (*.s3mcfg)"
+            f"Configuración {APP_NAME} (*.s3mcfg)"
         )
         if not file_path:
             return
@@ -1587,7 +1588,7 @@ class AWSProfilesDialog(QDialog):
         """Importa perfiles desde un archivo previamente exportado."""
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Importar Perfiles AWS", "",
-            "Configuración S3Manager (*.s3mcfg);;Todos los archivos (*)"
+            f"Configuración {APP_NAME} (*.s3mcfg);;Todos los archivos (*)"
         )
         if not file_path:
             return
@@ -1630,7 +1631,7 @@ def main():
     app = QApplication(sys.argv)
 
     # Configurar aplicación (los nombres los usa QSettings)
-    app.setApplicationName("S3 Manager")
+    app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setOrganizationName("Sistema de Catálogo de Tablas")
 
