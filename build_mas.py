@@ -3,8 +3,10 @@
 
 Flujo:
   1. build_macos_app.py                -> build/S3Manager.app
-  2. copia a build/mas/S3Manager.app   (la build Developer ID no se toca)
-  3. CFBundleVersion = número de build; perfil en embedded.provisionprofile
+  2. copia a build/mas/BucketTool.app  (la build Developer ID no se toca)
+  3. nombre visible BucketTool (el de la tienda; «S3» y «AWS» son marcas
+     de Amazon), CFBundleVersion = número de build y perfil en
+     embedded.provisionprofile
   4. firma de dentro hacia fuera; la app con entitlements-mas.plist
   5. productbuild -> S3Manager-mas.pkg, firmado con el certificado Installer
 
@@ -43,7 +45,9 @@ from app_version import __version__
 ROOT = Path(__file__).resolve().parent
 SOURCE_APP = ROOT / "build" / "S3Manager.app"
 MAS_DIR = ROOT / "build" / "mas"
-APP = MAS_DIR / "S3Manager.app"
+# Nombre en la Mac App Store (todas las localizaciones)
+MAS_NAME = "BucketTool"
+APP = MAS_DIR / f"{MAS_NAME}.app"
 PKG = ROOT / "S3Manager-mas.pkg"
 ENTITLEMENTS = ROOT / "entitlements-mas.plist"
 BUNDLE_ID = "com.edefrutos.s3manager"
@@ -76,6 +80,19 @@ def check_profile(profile):
                          "de distribución Mac App Store")
     print(f"✅ Perfil '{data.get('Name')}' válido hasta "
           f"{data.get('ExpirationDate')}")
+
+
+def set_store_name():
+    """Nombre visible de la variante MAS: debe coincidir con el de la tienda
+    (Apple 2.3.8). La app lo lee de CFBundleDisplayName (app_name.py)."""
+    info_path = APP / "Contents" / "Info.plist"
+    with open(info_path, "rb") as f:
+        info = plistlib.load(f)
+    info["CFBundleDisplayName"] = MAS_NAME
+    info["CFBundleName"] = MAS_NAME
+    with open(info_path, "wb") as f:
+        plistlib.dump(info, f)
+    print(f"✅ Nombre visible: {MAS_NAME}")
 
 
 def set_build_number(build_number):
@@ -124,6 +141,7 @@ def main():
     MAS_DIR.mkdir(parents=True)
     run(["ditto", str(SOURCE_APP), str(APP)])
 
+    set_store_name()
     set_build_number(build_number)
     shutil.copyfile(profile, APP / "Contents" / "embedded.provisionprofile")
 

@@ -49,6 +49,7 @@ python3 test_s3_functionality.py
 - [Guía de Usuario](docs/README_S3_Manager_v1.1.md)
 - [Requisitos del Sistema](docs/SYSTEM_REQUIREMENTS_v1.1.md)
 - [Reporte de Pruebas](docs/TESTING_FINAL_REPORT_v1.1.md)
+- [Historial de Cambios v1.2.5](docs/CHANGELOG_v1.2.5.md)
 - [Historial de Cambios v1.2.4](docs/CHANGELOG_v1.2.4.md)
 - [Historial de Cambios v1.2.3](docs/CHANGELOG_v1.2.3.md)
 - [Historial de Cambios v1.2.2](docs/CHANGELOG_v1.2.2.md)
@@ -80,5 +81,5 @@ Para problemas o sugerencias, revisa la documentación en `docs/`.
 ---
 
 **Desarrollado por**: EDF Developer
-**Versión**: 1.2.4
+**Versión**: 1.2.5
 **Licencia**: MIT
