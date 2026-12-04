@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import (
     Qt, QThread, Signal as pyqtSignal, QTimer, QSize, QFile, QIODevice,
+    QLibraryInfo, QLocale, QTranslator,
 )
 from PySide6.QtGui import QIcon, QFont, QPixmap, QAction, QActionGroup
 
@@ -1626,9 +1627,34 @@ class AWSProfilesDialog(QDialog):
         else:
             QMessageBox.critical(self, "Error al Importar", message)
 
+def _install_qt_translations(app):
+    """Botones estándar de Qt (Sí/No, Aceptar/Cancelar…) en español.
+
+    La interfaz está solo en español, así que se carga siempre qtbase_es,
+    sea cual sea el idioma del sistema. PyInstaller copia los .qm de Qt
+    junto a QtCore; se prueban también las rutas del bundle por si
+    QLibraryInfo no apunta a ellas en la app empaquetada.
+    """
+    candidates = [QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)]
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        candidates += [
+            str(base / "PySide6" / "Qt" / "translations"),
+            str(base.parent / "Resources" / "PySide6" / "Qt" / "translations"),
+        ]
+    locale = QLocale(QLocale.Language.Spanish, QLocale.Country.Spain)
+    for directory in candidates:
+        translator = QTranslator(app)
+        if translator.load(locale, "qtbase", "_", directory):
+            app.installTranslator(translator)
+            return True
+    return False
+
+
 def main():
     """Función principal de la aplicación"""
     app = QApplication(sys.argv)
+    _install_qt_translations(app)
 
     # Configurar aplicación (los nombres los usa QSettings)
     app.setApplicationName(APP_NAME)
