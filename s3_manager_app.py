@@ -154,6 +154,9 @@ class S3Worker(QThread):
         self.local_path = None
         self.s3_client = None
         self.region = None
+        # Al cambiar de perfil, el cliente cacheado tiene las credenciales
+        # antiguas: se descarta al empezar la siguiente operación.
+        self.reset_client = False
         
     def set_operation(self, operation, **kwargs):
         """Configura la operación a realizar"""
@@ -165,6 +168,9 @@ class S3Worker(QThread):
         
     def run(self):
         """Ejecuta la operación en el hilo separado"""
+        if self.reset_client:
+            self.s3_client = None
+            self.reset_client = False
         try:
             if self.operation == 'list_buckets':
                 self._list_buckets()
@@ -461,19 +467,39 @@ class BucketTab(QWidget):
         
         # No cargar buckets automáticamente, esperar a que la UI esté lista
     
-    def refresh_buckets(self):
-        """Actualiza la lista de buckets"""
-        self.parent.start_operation('list_buckets')
+    def refresh_buckets(self, queue=False):
+        """Actualiza la lista de buckets. queue=True: si hay otra
+        operación en curso, se ejecuta al terminar en vez de descartarse."""
+        self.parent.start_operation('list_buckets', queue=bool(queue))
     
     def update_bucket_list(self, buckets):
-        """Actualiza la UI con la lista de buckets"""
+        """Actualiza la UI con la lista de buckets. Si el bucket que
+        estaba seleccionado sigue existiendo, se vuelve a seleccionar; si
+        no (borrado, otro perfil), se limpia el panel de información."""
         self.buckets = buckets
+        previous = getattr(self.parent, 'selected_bucket', None)
         self.bucket_list.clear()
-        
+
+        reselect = None
         for bucket in buckets:
             item = QListWidgetItem(f"📦 {bucket['Name']}")
             item.setData(Qt.ItemDataRole.UserRole, bucket)
             self.bucket_list.addItem(item)
+            if bucket['Name'] == previous:
+                reselect = item
+
+        if reselect is not None:
+            self.bucket_list.setCurrentItem(reselect)
+        else:
+            self.clear_selection()
+
+    def clear_selection(self):
+        """Sin bucket seleccionado: panel vacío y botones desactivados."""
+        self.parent.selected_bucket = None
+        self.bucket_info.clear()
+        self.permissions_btn.setEnabled(False)
+        self.files_btn.setEnabled(False)
+        self.delete_bucket_btn.setEnabled(False)
     
     def on_bucket_selected(self, item):
         """Maneja la selección de un bucket"""
@@ -689,10 +715,20 @@ class FilesTab(QWidget):
         self.refresh_files_btn.setEnabled(True)
         self.refresh_files()
     
-    def refresh_files(self):
-        """Actualiza la lista de archivos"""
+    def clear_files(self):
+        """Vacía la pestaña (p. ej. al cambiar de perfil AWS)."""
+        self.current_bucket = None
+        self.files = []
+        self.files_table.setRowCount(0)
+        self.bucket_label.setText("📁 Selecciona un bucket desde la pestaña Buckets")
+        self.refresh_files_btn.setEnabled(False)
+        self.update_selection()
+
+    def refresh_files(self, queue=False):
+        """Actualiza la lista de archivos (queue: ver refresh_buckets)."""
         if self.current_bucket:
-            self.parent.start_operation('list_files', bucket_name=self.current_bucket)
+            self.parent.start_operation('list_files', queue=bool(queue),
+                                        bucket_name=self.current_bucket)
     
     def update_files_table(self, files):
         """Actualiza la tabla con la lista de archivos"""
@@ -1019,8 +1055,11 @@ class S3ManagerApp(QMainWindow):
         if success:
             self.log_tab.add_log(f"Perfil AWS activo: {profile_name}", "success")
             self.status_bar.showMessage(f"✅ Perfil activo: {profile_name}")
-            self.selected_bucket = None
-            self.bucket_tab.refresh_buckets()
+            self.worker.reset_client = True
+            self.bucket_tab.clear_selection()
+            self.bucket_tab.bucket_list.clear()
+            self.files_tab.clear_files()
+            self.bucket_tab.refresh_buckets(queue=True)
         else:
             self.log_tab.add_log(f"Error activando el perfil '{profile_name}': {error_message}", "error")
             self.status_bar.showMessage("❌ Error de perfil AWS")
@@ -1035,6 +1074,8 @@ class S3ManagerApp(QMainWindow):
 
     def setup_worker(self):
         """Configura las conexiones del worker thread"""
+        self._pending_ops = []
+        self.worker.finished.connect(self._run_pending_operation)
         self.worker.progress_updated.connect(self.update_progress)
         self.worker.operation_completed.connect(self.operation_completed)
         self.worker.bucket_list_ready.connect(self.bucket_tab.update_bucket_list)
@@ -1086,10 +1127,19 @@ class S3ManagerApp(QMainWindow):
             self.log_tab.add_log(f"Error verificando credenciales: {str(e)}", "error")
             self.status_bar.showMessage("❌ Error de credenciales")
     
-    def start_operation(self, operation, **kwargs):
-        """Inicia una operación en el worker thread"""
+    def start_operation(self, operation, queue=False, **kwargs):
+        """Inicia una operación en el worker thread. Si ya hay una en
+        curso: con queue=True se encola y arranca al terminar (refrescos
+        automáticos tras borrar o crear); si no, se avisa y se descarta."""
         if self.worker.isRunning():
+            if queue:
+                if (operation, kwargs) not in self._pending_ops:
+                    self._pending_ops.append((operation, kwargs))
+                return
             self.log_tab.add_log("Operación en curso, espera a que termine", "warning")
+            self.status_bar.showMessage(
+                "⏳ Hay una operación en curso; espera a que termine y vuelve a intentarlo"
+            )
             return
         
         self.worker.set_operation(operation, **kwargs)
@@ -1100,6 +1150,17 @@ class S3ManagerApp(QMainWindow):
         self.progress_bar.setValue(0)
         self.status_bar.showMessage(f"Ejecutando: {operation}")
     
+    def _run_pending_operation(self):
+        """Arranca la siguiente operación encolada cuando el worker acaba.
+        operation_completed llega antes de que termine run(), por eso los
+        refrescos encadenados no pueden lanzarse desde allí directamente."""
+        if not self._pending_ops:
+            return
+        if self.worker.isRunning():
+            self.worker.wait()  # está saliendo de run(); es inmediato
+        operation, kwargs = self._pending_ops.pop(0)
+        self.start_operation(operation, **kwargs)
+
     def update_progress(self, value, message):
         """Actualiza la barra de progreso"""
         self.progress_bar.setValue(value)
@@ -1118,12 +1179,17 @@ class S3ManagerApp(QMainWindow):
             if "El bucket" in message and "han sido eliminados" in message:
                 self.log_tab.add_log(message, "success")
                 QMessageBox.information(self, "Éxito", message)
-                self.bucket_tab.refresh_buckets()
+                self.bucket_tab.refresh_buckets(queue=True)
             
             # Caso 2: Borrado de archivos exitoso
             elif "eliminaron" in message and self.files_tab.current_bucket:
                 self.log_tab.add_log(message, "success")
-                self.files_tab.refresh_files()
+                self.files_tab.refresh_files(queue=True)
+
+            # Caso 2b: Bucket creado (o ya existía y es tuyo)
+            elif "se ha creado correctamente" in message or "ya existe y te pertenece" in message:
+                self.log_tab.add_log(message, "success")
+                self.bucket_tab.refresh_buckets(queue=True)
 
             # Caso 3: Verificación de permisos
             elif "Resultados de verificación" in message:
@@ -1155,7 +1221,7 @@ class S3ManagerApp(QMainWindow):
         """Actualiza toda la información"""
         self.bucket_tab.refresh_buckets()
         if self.files_tab.current_bucket:
-            self.files_tab.refresh_files()
+            self.files_tab.refresh_files(queue=True)
     
     def check_first_run(self):
         """Muestra la configuración inicial en la primera ejecución o si
