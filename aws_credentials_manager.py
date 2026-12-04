@@ -196,6 +196,17 @@ class AWSCredentialsManager:
                 # de respaldo (se escribe más abajo). En los demás casos
                 # el llavero es el único sitio: si falla, se perdería.
                 if IS_SANDBOXED or cls.is_master_password_enabled():
+                    if "-25244" in str(keyring_error):
+                        # errSecInvalidOwnerEdit: la entrada existe pero la
+                        # creó otra firma de la app (otro build, o la app
+                        # se movió/renombró). macOS no deja modificarla.
+                        return False, (
+                            f"Esta entrada del llavero la creó otra versión "
+                            f"de {APP_NAME} y macOS no deja modificarla. "
+                            "Exporta tus perfiles (Exportar…), borra las "
+                            "entradas «S3Manager» en Acceso a Llaveros y "
+                            "vuelve a importarlos."
+                        )
                     return False, (
                         "No se pudo guardar en el llavero de macOS "
                         f"({keyring_error}). Si macOS pidió permiso para "
