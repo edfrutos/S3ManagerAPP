@@ -166,6 +166,7 @@ class AWSCredentialsManager:
             ).decode('ascii')
 
         if os.environ.get('TEST_MODE') != '1':
+            keyring_error = None
             try:
                 keyring.set_password(
                     cls.SERVICE_NAME, cls._kr_username(profile, False),
@@ -175,10 +176,34 @@ class AWSCredentialsManager:
                     cls.SERVICE_NAME, cls._kr_username(profile, True),
                     stored_secret,
                 )
-            except Exception:
-                # Si falla, no es un error fatal. Los datos igualmente se
-                # sincronizan en ~/.aws/credentials más abajo.
-                pass
+                # Se comprueba leyendo: macOS puede rechazar la escritura
+                # (p. ej. una entrada creada por otra versión de la app)
+                # sin que set_password lo indique siempre.
+                if (keyring.get_password(cls.SERVICE_NAME,
+                                         cls._kr_username(profile, False))
+                        != access_key
+                        or keyring.get_password(cls.SERVICE_NAME,
+                                                cls._kr_username(profile, True))
+                        != stored_secret):
+                    raise RuntimeError(
+                        "el llavero no devuelve los datos recién guardados"
+                    )
+            except Exception as e:
+                keyring_error = e
+
+            if keyring_error is not None:
+                # Fuera del sandbox y sin contraseña maestra, ~/.aws hace
+                # de respaldo (se escribe más abajo). En los demás casos
+                # el llavero es el único sitio: si falla, se perdería.
+                if IS_SANDBOXED or cls.is_master_password_enabled():
+                    return False, (
+                        "No se pudo guardar en el llavero de macOS "
+                        f"({keyring_error}). Si macOS pidió permiso para "
+                        "acceder al llavero, pulsa «Permitir siempre» y "
+                        "vuelve a guardar."
+                    )
+                print(f"Aviso: llavero no disponible ({keyring_error}); "
+                      "se usa ~/.aws/credentials como respaldo.")
 
         config = cls._load_app_config()
         was_empty = not config["profiles"]

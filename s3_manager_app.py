@@ -1521,8 +1521,17 @@ class AWSProfilesDialog(QDialog):
             )
 
     def delete_selected_profile(self):
-        """Elimina el perfil actualmente cargado en el formulario."""
-        if not self.current_profile:
+        """Elimina el perfil seleccionado en la lista. También sirve para
+        perfiles sin credenciales legibles (current_profile es None para
+        ellos, porque el formulario los trata como nuevos)."""
+        # selectedItems y no currentItem: tras «Nuevo» la selección se
+        # limpia pero el elemento actual sigue siendo el anterior.
+        selected = self.profiles_list.selectedItems()
+        item = selected[0] if selected else None
+        target = self.current_profile or (
+            item.data(Qt.ItemDataRole.UserRole) if item else None
+        )
+        if not target:
             QMessageBox.warning(
                 self,
                 "Selecciona un Perfil",
@@ -1533,13 +1542,13 @@ class AWSProfilesDialog(QDialog):
         reply = QMessageBox.question(
             self,
             "Eliminar Perfil",
-            f"¿Seguro que quieres eliminar el perfil '{self.current_profile}'?\n"
+            f"¿Seguro que quieres eliminar el perfil '{target}'?\n"
             "Esta acción no se puede deshacer.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
-            AWSCredentialsManager.delete_profile(self.current_profile)
+            AWSCredentialsManager.delete_profile(target)
             self.current_profile = None
             self.refresh_profile_list()
 
